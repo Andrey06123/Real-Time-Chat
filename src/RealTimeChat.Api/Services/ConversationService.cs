@@ -30,7 +30,7 @@ public sealed class ConversationService(ChatDbContext db, IPresenceTracker prese
 
     public async Task<IReadOnlyList<ConversationSummaryDto>> GetForUserAsync(Guid userId, CancellationToken ct = default)
     {
-        var list = await QuerySummaries(userId, null).ToListAsync(ct);
+        var list = await LoadSummariesAsync(userId, null, ct);
         return list
             .Select(WithPresence)
             .OrderByDescending(c => c.LastMessage?.CreatedAt ?? c.CreatedAt)
@@ -39,7 +39,7 @@ public sealed class ConversationService(ChatDbContext db, IPresenceTracker prese
 
     public async Task<ConversationSummaryDto> GetSummaryAsync(Guid userId, Guid conversationId, CancellationToken ct = default)
     {
-        var summary = await QuerySummaries(userId, conversationId).FirstOrDefaultAsync(ct)
+        var summary = (await LoadSummariesAsync(userId, conversationId, ct)).FirstOrDefault()
                       ?? throw new NotFoundException("Conversation not found.");
         return WithPresence(summary);
     }
@@ -278,47 +278,68 @@ public sealed class ConversationService(ChatDbContext db, IPresenceTracker prese
     private Task<long?> LatestMessageIdAsync(Guid conversationId, CancellationToken ct)
         => db.Messages.Where(m => m.ConversationId == conversationId).MaxAsync(m => (long?)m.Id, ct);
 
-    private IQueryable<ConversationSummaryDto> QuerySummaries(Guid userId, Guid? conversationId)
+    /// <summary>
+    /// Builds conversation summaries with three set-based queries (memberships + counts, latest messages,
+    /// direct-message partners) so the work stays O(1) round-trips regardless of conversation count.
+    /// </summary>
+    private async Task<List<ConversationSummaryDto>> LoadSummariesAsync(Guid userId, Guid? conversationId, CancellationToken ct)
     {
         var memberships = db.ConversationMembers.AsNoTracking().Where(m => m.UserId == userId);
         if (conversationId is { } id)
             memberships = memberships.Where(m => m.ConversationId == id);
 
-        return memberships
+        var rows = await memberships
             .Select(m => new
             {
-                m.Conversation!.Id,
-                m.Conversation.Type,
+                m.ConversationId,
+                m.Conversation!.Type,
                 m.Conversation.Name,
                 m.Conversation.CreatedAt,
                 m.Role,
                 m.LastReadMessageId,
                 MemberCount = m.Conversation.Members.Count,
-                Other = m.Conversation.Type == ConversationType.Direct
-                    ? m.Conversation.Members.Where(x => x.UserId != userId)
-                        .Select(x => new { x.UserId, x.User!.Username, x.User.AvatarUrl })
-                        .FirstOrDefault()
-                    : null,
                 Unread = m.Conversation.Messages.Count(x =>
-                    x.Id > (m.LastReadMessageId ?? 0) && x.SenderId != userId && !x.IsDeleted),
-                Last = m.Conversation.Messages
-                    .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-                    .Select(x => new MessageDto(
-                        x.Id, x.ConversationId, x.SenderId, x.Sender!.Username, x.Sender.AvatarUrl,
-                        x.IsDeleted ? string.Empty : x.Content, x.CreatedAt, x.EditedAt, x.IsDeleted))
-                    .FirstOrDefault()
+                    x.Id > (m.LastReadMessageId ?? 0) && x.SenderId != userId && !x.IsDeleted)
             })
-            .Select(x => new ConversationSummaryDto(
-                x.Id,
-                x.Type,
-                x.Other != null ? x.Other.Username : (x.Name ?? string.Empty),
-                x.Other != null ? x.Other.AvatarUrl : null,
-                x.Other != null ? (Guid?)x.Other.UserId : null,
-                x.Role,
-                x.MemberCount,
-                x.Unread,
-                x.LastReadMessageId,
-                x.Last,
-                x.CreatedAt));
+            .ToListAsync(ct);
+        if (rows.Count == 0) return [];
+
+        var ids = rows.Select(r => r.ConversationId).ToList();
+
+        // Message ids are monotonically increasing, so the max id is the latest message.
+        var lastIds = await db.Messages
+            .Where(m => ids.Contains(m.ConversationId))
+            .GroupBy(m => m.ConversationId)
+            .Select(g => g.Max(m => m.Id))
+            .ToListAsync(ct);
+        var lastMessages = await MessageProjection.ToDto(db.Messages.AsNoTracking().Where(m => lastIds.Contains(m.Id)))
+            .ToDictionaryAsync(m => m.ConversationId, ct);
+
+        var directIds = rows.Where(r => r.Type == ConversationType.Direct).Select(r => r.ConversationId).ToList();
+        var partners = directIds.Count == 0
+            ? []
+            : (await db.ConversationMembers.AsNoTracking()
+                .Where(m => directIds.Contains(m.ConversationId) && m.UserId != userId)
+                .Select(m => new { m.ConversationId, m.UserId, m.User!.Username, m.User.AvatarUrl })
+                .ToListAsync(ct))
+              .GroupBy(p => p.ConversationId)
+              .ToDictionary(g => g.Key, g => g.First());
+
+        return rows.Select(r =>
+        {
+            var partner = partners.GetValueOrDefault(r.ConversationId);
+            return new ConversationSummaryDto(
+                r.ConversationId,
+                r.Type,
+                partner?.Username ?? r.Name ?? string.Empty,
+                partner?.AvatarUrl,
+                partner?.UserId,
+                r.Role,
+                r.MemberCount,
+                r.Unread,
+                r.LastReadMessageId,
+                lastMessages.GetValueOrDefault(r.ConversationId),
+                r.CreatedAt);
+        }).ToList();
     }
 }

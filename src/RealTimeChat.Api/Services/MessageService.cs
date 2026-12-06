@@ -150,8 +150,5 @@ public sealed class MessageService(ChatDbContext db, IConversationService conver
     private Task<MessageDto> GetDtoAsync(long id, CancellationToken ct)
         => Project(db.Messages.AsNoTracking().Where(m => m.Id == id)).FirstAsync(ct);
 
-    private static IQueryable<MessageDto> Project(IQueryable<Message> source)
-        => source.Select(m => new MessageDto(
-            m.Id, m.ConversationId, m.SenderId, m.Sender!.Username, m.Sender.AvatarUrl,
-            m.IsDeleted ? string.Empty : m.Content, m.CreatedAt, m.EditedAt, m.IsDeleted));
+    private static IQueryable<MessageDto> Project(IQueryable<Message> source) => MessageProjection.ToDto(source);
 }
