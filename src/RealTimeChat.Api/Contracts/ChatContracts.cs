@@ -26,7 +26,8 @@ public sealed record ConversationSummaryDto(
     int UnreadCount,
     long? LastReadMessageId,
     MessageDto? LastMessage,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool IsOtherOnline = false);
 
 public sealed record MemberDto(
     Guid UserId,

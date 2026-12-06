@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Real-Time Chat — Sign in</title>
+  <meta name="description" content="Sign in to Real-Time Chat" />
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%235b5bd6'/%3E%3Cpath d='M7 8h10M7 12h6' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <button class="icon-btn auth-theme" id="theme-toggle" type="button"></button>
+
+  <main class="auth-page">
+    <section class="auth-card" aria-labelledby="auth-title">
+      <div class="brand">
+        <div class="brand-logo" id="brand-logo"></div>
+        <div>
+          <h1 id="auth-title">Real-Time Chat</h1>
+          <p>Rooms, direct messages and presence — live.</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" type="button" role="tab" id="tab-login" aria-selected="true">Sign in</button>
+        <button class="tab" type="button" role="tab" id="tab-register" aria-selected="false">Create account</button>
+      </div>
+
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="login-username">Username</label>
+          <input class="input" id="login-username" name="username" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" required />
+        </div>
+        <p class="error-text" id="login-error" role="alert"></p>
+        <button class="btn btn-block" type="submit">Sign in</button>
+      </form>
+
+      <form id="register-form" novalidate hidden>
+        <div class="field">
+          <label for="reg-username">Username</label>
+          <input class="input" id="reg-username" name="username" autocomplete="username" minlength="3" maxlength="32" required />
+        </div>
+        <div class="field">
+          <label for="reg-email">Email</label>
+          <input class="input" id="reg-email" name="email" type="email" autocomplete="email" required />
+        </div>
+        <div class="field">
+          <label for="reg-password">Password</label>
+          <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" minlength="8" required />
+        </div>
+        <p class="error-text" id="register-error" role="alert"></p>
+        <button class="btn btn-block" type="submit">Create account</button>
+      </form>
+
+      <div class="demo-hint">
+        Demo accounts: <code>alice</code>, <code>bob</code>, <code>carol</code> — password <code>Password123!</code>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/auth.js"></script>
+</body>
+</html>

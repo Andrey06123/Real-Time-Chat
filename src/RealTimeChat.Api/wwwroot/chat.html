@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Real-Time Chat</title>
+  <meta name="description" content="Real-time rooms and direct messages" />
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%235b5bd6'/%3E%3Cpath d='M7 8h10M7 12h6' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Conversations">
+      <div class="sidebar-header">
+        <div id="me-avatar"></div>
+        <div class="me">
+          <div class="me-name" id="me-name"></div>
+          <div class="me-status"><span class="status-dot" id="conn-dot"></span><span id="conn-text">Connecting…</span></div>
+        </div>
+        <button class="icon-btn" id="theme-toggle" type="button"></button>
+        <button class="icon-btn" id="logout-btn" type="button" title="Sign out" aria-label="Sign out"></button>
+      </div>
+      <div class="sidebar-search">
+        <input class="input" id="conv-filter" type="search" placeholder="Filter conversations" aria-label="Filter conversations" />
+      </div>
+      <div class="sidebar-actions">
+        <button class="btn btn-ghost btn-sm" id="new-room-btn" type="button" title="Create a room"></button>
+        <button class="btn btn-ghost btn-sm" id="new-dm-btn" type="button" title="New direct message"></button>
+        <button class="btn btn-ghost btn-sm" id="browse-btn" type="button" title="Browse public rooms"></button>
+      </div>
+      <nav class="conv-list" id="conv-list"></nav>
+    </aside>
+
+    <!-- Chat panel -->
+    <main class="chat" id="chat">
+      <div class="welcome" id="welcome">
+        <div>
+          <div class="brand-logo" id="welcome-logo"></div>
+          <h2>Welcome to Real-Time Chat</h2>
+          <p>Pick a conversation on the left, create a room or start a direct message.</p>
+          <button class="btn btn-ghost mobile-only" id="welcome-open-sidebar" type="button">Show conversations</button>
+        </div>
+      </div>
+
+      <section id="chat-view" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
+        <header class="chat-header">
+          <button class="icon-btn mobile-only" id="open-sidebar" type="button" aria-label="Show conversations"></button>
+          <div id="chat-avatar"></div>
+          <div class="chat-title">
+            <h2 id="chat-name"></h2>
+            <div class="chat-subtitle" id="chat-subtitle"></div>
+          </div>
+          <button class="icon-btn" id="search-toggle" type="button" title="Search messages" aria-label="Search messages"></button>
+          <button class="icon-btn" id="members-toggle" type="button" title="Members" aria-label="Members"></button>
+        </header>
+        <div class="banner" id="conn-banner" hidden>Reconnecting…</div>
+        <div class="search-bar" id="search-bar" hidden>
+          <input class="input" id="search-input" type="search" placeholder="Search in this conversation" aria-label="Search messages" />
+          <button class="icon-btn" id="search-close" type="button" aria-label="Close search"></button>
+        </div>
+        <div class="search-results" id="search-results" hidden></div>
+
+        <div class="messages" id="messages" aria-live="polite">
+          <div class="load-sentinel" id="load-sentinel"></div>
+          <div id="messages-inner"></div>
+        </div>
+        <div class="typing" id="typing"></div>
+        <form class="composer" id="composer">
+          <textarea class="input" id="composer-input" rows="1" placeholder="Write a message…" aria-label="Message" maxlength="4000"></textarea>
+          <button class="btn" type="submit" id="send-btn" aria-label="Send"></button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Members panel -->
+    <aside class="members" id="members" aria-label="Members" hidden>
+      <div class="members-header">
+        <h3 id="members-title">Members</h3>
+        <button class="icon-btn" id="members-close" type="button" aria-label="Close members panel"></button>
+      </div>
+      <div class="members-list" id="members-list"></div>
+      <div class="members-footer" id="members-footer"></div>
+    </aside>
+
+    <div class="scrim" id="scrim"></div>
+  </div>
+
+  <script src="/lib/signalr/signalr.min.js"></script>
+  <script type="module" src="/js/chat.js"></script>
+</body>
+</html>

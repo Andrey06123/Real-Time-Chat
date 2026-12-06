@@ -30,17 +30,22 @@ public sealed class ConversationService(ChatDbContext db, IPresenceTracker prese
 
     public async Task<IReadOnlyList<ConversationSummaryDto>> GetForUserAsync(Guid userId, CancellationToken ct = default)
     {
-        var list = await QuerySummaries(userId).ToListAsync(ct);
+        var list = await QuerySummaries(userId, null).ToListAsync(ct);
         return list
+            .Select(WithPresence)
             .OrderByDescending(c => c.LastMessage?.CreatedAt ?? c.CreatedAt)
             .ToList();
     }
 
     public async Task<ConversationSummaryDto> GetSummaryAsync(Guid userId, Guid conversationId, CancellationToken ct = default)
     {
-        return await QuerySummaries(userId).FirstOrDefaultAsync(c => c.Id == conversationId, ct)
-               ?? throw new NotFoundException("Conversation not found.");
+        var summary = await QuerySummaries(userId, conversationId).FirstOrDefaultAsync(ct)
+                      ?? throw new NotFoundException("Conversation not found.");
+        return WithPresence(summary);
     }
+
+    private ConversationSummaryDto WithPresence(ConversationSummaryDto c)
+        => c.OtherUserId is { } other ? c with { IsOtherOnline = presence.IsOnline(other) } : c;
 
     public async Task<ConversationDetailDto> GetDetailAsync(Guid userId, Guid conversationId, CancellationToken ct = default)
     {
@@ -273,10 +278,13 @@ public sealed class ConversationService(ChatDbContext db, IPresenceTracker prese
     private Task<long?> LatestMessageIdAsync(Guid conversationId, CancellationToken ct)
         => db.Messages.Where(m => m.ConversationId == conversationId).MaxAsync(m => (long?)m.Id, ct);
 
-    private IQueryable<ConversationSummaryDto> QuerySummaries(Guid userId)
+    private IQueryable<ConversationSummaryDto> QuerySummaries(Guid userId, Guid? conversationId)
     {
-        return db.ConversationMembers.AsNoTracking()
-            .Where(m => m.UserId == userId)
+        var memberships = db.ConversationMembers.AsNoTracking().Where(m => m.UserId == userId);
+        if (conversationId is { } id)
+            memberships = memberships.Where(m => m.ConversationId == id);
+
+        return memberships
             .Select(m => new
             {
                 m.Conversation!.Id,
