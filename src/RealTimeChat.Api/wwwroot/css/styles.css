@@ -136,6 +136,7 @@ a { color: var(--accent); }
 }
 .avatar .dot.online { background: var(--success); }
 .avatar.room { border-radius: 10px; background: var(--surface-3); color: var(--text-muted); }
+.avatar.room svg { width: 55%; height: 55%; }
 
 /* ==========================================================================
    Auth page

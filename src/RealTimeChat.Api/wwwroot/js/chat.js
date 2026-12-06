@@ -97,6 +97,11 @@ function onConnectionState(status, resumed) {
   el.banner.hidden = status === "connected" || status === "connecting";
   el.banner.textContent = labels[status];
 
+  // The server never sends our own presence to us, so track it from the connection state.
+  if (status === "connected") state.online.add(me.id); else state.online.delete(me.id);
+  renderHeader();
+  renderMembers();
+
   // After a reconnect we may have missed events: resync everything.
   if (status === "connected" && resumed) resync();
 }
@@ -225,6 +230,7 @@ async function openConversation(id, { keepPanels = false } = {}) {
     for (const m of detail.members) {
       if (m.isOnline) state.online.add(m.userId); else state.online.delete(m.userId);
     }
+    if (hub.connected) state.online.add(me.id);
     state.messages = page.items;
     state.hasMore = page.hasMore;
     state.cursor = page.nextCursor;
