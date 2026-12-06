@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: realtimechat
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d realtimechat"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Port=5432;Database=realtimechat;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      # Override in production: export JWT_KEY=<random 32+ char secret>
+      Jwt__Key: ${JWT_KEY:-docker-compose-demo-key-please-change-0123456789}
+      Database__MigrateOnStartup: "true"
+      Database__Seed: "true"
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
