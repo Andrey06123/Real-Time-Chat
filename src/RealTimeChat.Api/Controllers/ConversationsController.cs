@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RealTimeChat.Api.Common;
 using RealTimeChat.Api.Contracts;
+using RealTimeChat.Api.Hubs;
 using RealTimeChat.Api.Services;
 
 namespace RealTimeChat.Api.Controllers;
@@ -11,7 +12,8 @@ namespace RealTimeChat.Api.Controllers;
 [Route("api/conversations")]
 public sealed class ConversationsController(
     IConversationService conversations,
-    IMessageService messages) : ControllerBase
+    IMessageService messages,
+    IChatNotifier notifier) : ControllerBase
 {
     private Guid UserId => User.GetUserId();
 
@@ -29,10 +31,15 @@ public sealed class ConversationsController(
     public async Task<ActionResult<ConversationDetailDto>> Get(Guid id, CancellationToken ct)
         => Ok(await conversations.GetDetailAsync(UserId, id, ct));
 
+    [HttpGet("{id:guid}/summary")]
+    public async Task<ActionResult<ConversationSummaryDto>> GetSummary(Guid id, CancellationToken ct)
+        => Ok(await conversations.GetSummaryAsync(UserId, id, ct));
+
     [HttpPost]
     public async Task<ActionResult<ConversationSummaryDto>> Create(CreateRoomRequest request, CancellationToken ct)
     {
         var summary = await conversations.CreateRoomAsync(UserId, request, ct);
+        await notifier.MembersAddedAsync(summary.Id, await conversations.GetMemberIdsAsync(summary.Id, ct), ct);
         return CreatedAtAction(nameof(Get), new { id = summary.Id }, summary);
     }
 
@@ -40,13 +47,17 @@ public sealed class ConversationsController(
     public async Task<ActionResult<ConversationSummaryDto>> Direct(Guid userId, CancellationToken ct)
     {
         var (summary, created) = await conversations.GetOrCreateDirectAsync(UserId, userId, ct);
-        return created ? CreatedAtAction(nameof(Get), new { id = summary.Id }, summary) : Ok(summary);
+        if (!created) return Ok(summary);
+
+        await notifier.MembersAddedAsync(summary.Id, [UserId, userId], ct);
+        return CreatedAtAction(nameof(Get), new { id = summary.Id }, summary);
     }
 
     [HttpPost("{id:guid}/join")]
     public async Task<ActionResult<ConversationSummaryDto>> Join(Guid id, CancellationToken ct)
     {
         await conversations.JoinAsync(UserId, id, ct);
+        await notifier.MembersAddedAsync(id, [UserId], ct);
         return Ok(await conversations.GetSummaryAsync(UserId, id, ct));
     }
 
@@ -54,17 +65,24 @@ public sealed class ConversationsController(
     public async Task<IActionResult> Leave(Guid id, CancellationToken ct)
     {
         await conversations.LeaveAsync(UserId, id, ct);
+        await notifier.MemberRemovedAsync(id, UserId, ct);
         return NoContent();
     }
 
     [HttpPost("{id:guid}/invite")]
     public async Task<ActionResult<IReadOnlyList<Guid>>> Invite(Guid id, InviteRequest request, CancellationToken ct)
-        => Ok(await conversations.InviteAsync(UserId, id, request.UserIds, ct));
+    {
+        var added = await conversations.InviteAsync(UserId, id, request.UserIds, ct);
+        await notifier.MembersAddedAsync(id, added, ct);
+        return Ok(added);
+    }
 
+    /// <summary>Remove a member from a room. Admin only.</summary>
     [HttpDelete("{id:guid}/members/{userId:guid}")]
     public async Task<IActionResult> RemoveMember(Guid id, Guid userId, CancellationToken ct)
     {
         await conversations.RemoveMemberAsync(UserId, id, userId, ct);
+        await notifier.MemberRemovedAsync(id, userId, ct);
         return NoContent();
     }
 
